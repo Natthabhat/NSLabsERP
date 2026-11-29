@@ -3,18 +3,18 @@ import {useEffect,useRef,useState} from 'react';
 import {FileText,Receipt,Plus,Trash2,Download,Eye,ChevronDown} from 'lucide-react';
 import {SELLER,documentTotals} from '../lib/document-model.mjs';
 import {CUSTOMER_PRESETS} from '../lib/customer-presets.mjs';
-import DocumentHistory from './document-history';
 const item=()=>({sku:'',description:'',quantity:'1',unit:'ชิ้น',price:'0'});
 const today=()=>{const parts=new Intl.DateTimeFormat('en',{timeZone:'Asia/Bangkok',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());return ['year','month','day'].map(k=>parts.find(p=>p.type===k).value).join('-');};
 const number=type=>`${type==='quotation'?'QT':'NS'}${today().replaceAll('-','')}-001`;
 const money=n=>new Intl.NumberFormat('en-TH',{style:'currency',currency:'THB'}).format(n/100);
-export default function Tools({connected,onSignIn}){
+export default function Tools({connected,onSignIn,opened,onOpened}){
  const [draft,setDraft]=useState(()=>({type:'quotation',number:number('quotation'),date:today(),customer:{name:'',address:'',phone:'',taxId:'',headOffice:true,branch:''},seller:{...SELLER},items:[item()],deposit:'0',payment:'bank',paymentOther:'',notes:'',copy:false}));
- const [busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState(''),[notice,setNotice]=useState(''),[saved,setSaved]=useState(0);const urlRef=useRef(''),inFlight=useRef(false);
+ const [busy,setBusy]=useState(false),[error,setError]=useState(''),[preview,setPreview]=useState(''),[notice,setNotice]=useState('');const urlRef=useRef(''),inFlight=useRef(false);
  useEffect(()=>()=>{if(urlRef.current)URL.revokeObjectURL(urlRef.current);},[]);
  async function suggestNumber(type,date){try{const r=await fetch(`/api/tools/documents/next?type=${type}&date=${date}`,{cache:'no-store'});const d=await r.json();if(r.ok&&d.number)setDraft(x=>x.type===type?{...x,number:d.number}:x);}catch{}}
  useEffect(()=>{if(connected)suggestNumber(draft.type,draft.date);},[connected]);
  function openSaved(input){if(urlRef.current){URL.revokeObjectURL(urlRef.current);urlRef.current='';setPreview('');}setError('');setDraft(d=>({...d,...input,customer:{...d.customer,...input.customer},seller:{...d.seller,...input.seller},items:input.items?.length?input.items:d.items}));setNotice(`Opened ${input.number}. Downloading again with the same number replaces the saved copy; change the number to save a new document.`);window.scrollTo({top:0,behavior:'smooth'});}
+ useEffect(()=>{if(opened&&connected){openSaved(opened);onOpened?.();}},[opened,connected]);
  useEffect(()=>{if(!connected&&urlRef.current){URL.revokeObjectURL(urlRef.current);urlRef.current='';setPreview('');}},[connected]);
  function set(key,value){setDraft(d=>({...d,[key]:value}));setNotice('');if(urlRef.current){URL.revokeObjectURL(urlRef.current);urlRef.current='';setPreview('');}}
  function customer(key,value){set('customer',{...draft.customer,[key]:value});}
@@ -24,7 +24,7 @@ export default function Tools({connected,onSignIn}){
   const response=await fetch(mode==='download'?'/api/tools/pdf?save=1':'/api/tools/pdf',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(draft)});
   if(!response.ok){const data=await response.json();throw new Error(data.error||'Could not generate PDF.');}
   const blob=await response.blob();if(urlRef.current)URL.revokeObjectURL(urlRef.current);const url=URL.createObjectURL(blob);urlRef.current=url;setPreview(url);
-  if(mode==='download'){const a=document.createElement('a');a.href=url;a.download=`${draft.type}-${draft.number.replace(/[^A-Za-z0-9_-]/g,'-')}.pdf`;a.click();const how=response.headers.get('X-Document-Saved');setNotice(how==='replaced'?'PDF downloaded. The saved copy of this number was replaced.':'PDF downloaded and saved to the document history.');setSaved(n=>n+1);}else setNotice('PDF preview is ready.');
+  if(mode==='download'){const a=document.createElement('a');a.href=url;a.download=`${draft.type}-${draft.number.replace(/[^A-Za-z0-9_-]/g,'-')}.pdf`;a.click();const how=response.headers.get('X-Document-Saved');setNotice(how==='replaced'?'PDF downloaded. The saved copy of this number was replaced.':'PDF downloaded and saved to History.');}else setNotice('PDF preview is ready.');
  }catch(e){setError(e.message);}finally{inFlight.current=false;setBusy(false);}}
  return <section className="tools-view"><div className="page-heading"><div><div className="eyebrow"><span/>NS LABS / DOCUMENTS</div><h1>Tools<span className="heading-dot">.</span></h1></div></div>
  <div className="tools-types" role="tablist" aria-label="Document type">{[['quotation','Quotation',FileText,'ใบเสนอราคา'],['receipt','Receipt',Receipt,'ใบเสร็จรับเงิน']].map(([type,label,Icon,thai])=><button key={type} role="tab" aria-selected={draft.type===type} disabled={busy} onClick={()=>{set('type',type);setDraft(d=>({...d,type,number:number(type)}));suggestNumber(type,draft.date);setError('');}}><Icon size={24}/><span><strong>{label}</strong><small>{thai}</small></span></button>)}</div>
@@ -36,5 +36,5 @@ export default function Tools({connected,onSignIn}){
  <details className="tools-panel tools-seller"><summary>NS Labs business details<ChevronDown size={16}/></summary><div className="tools-grid">{[['name','Business name'],['phone','Phone'],['email','Email'],['bank','Bank account'],['idCard','เลขบัตรประชาชน / ID card number']].map(([key,label])=><label key={key}>{label}<input placeholder={key==='idCard'?'Blank uses the number saved on the server':undefined} value={draft.seller[key]??''} maxLength={key==='name'?120:key==='bank'?100:key==='idCard'?30:key==='issuer'?80:key==='phone'?40:100} onChange={e=>set('seller',{...draft.seller,[key]:e.target.value})}/></label>)}</div><label>Signatory<input readOnly value={SELLER.issuer}/></label><label>Business address<textarea rows={3} maxLength={240} value={draft.seller.address} onChange={e=>set('seller',{...draft.seller,address:e.target.value})}/></label></details>
  </fieldset>{error&&<p className="tools-error" role="alert">{error}</p>}{notice&&<p className="tools-notice" role="status">{notice}</p>}<div className="tools-actions"><button type="button" className="button" disabled={busy} onClick={e=>{if(e.currentTarget.form.reportValidity())generate('preview');}}><Eye size={16}/>{busy?'Generating…':'Preview PDF'}</button><button className="button primary" disabled={busy}><Download size={16}/>{busy?'Generating…':'Generate & download PDF'}</button></div>
  {preview&&<section className="tools-panel tools-preview"><h2>PDF preview</h2><iframe src={preview} title="Generated document PDF preview"/></section>}
- </form>}{connected&&<DocumentHistory refresh={saved} disabled={busy} onOpen={openSaved}/>}</section>;
+ </form>}</section>;
 }
