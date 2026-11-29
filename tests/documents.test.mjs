@@ -7,9 +7,16 @@ test('Thai amounts cover baht, satang and deposits correctly',()=>{assert.equal(
 
 test('documents always use the approved NS Labs signatory',()=>{assert.equal(validateDocument({...input,seller:{issuer:'Different name'}}).seller.issuer,'นายณัฏฐภัทร นิลสุวรรณ');});
 
-test('receipts carry the electronic filing notice text', async () => {
-  const { RECEIPT_E_FILING } = await import('../lib/document-pdf.mjs');
-  assert.equal(RECEIPT_E_FILING, 'เอกสารนี้ได้จัดทำและส่งข้อมูลให้แก่กรมสรรพากรด้วยวิธีทางอิเล็กทรอนิกส์');
+test('the ID card number comes from the server setting when the form leaves it blank', () => {
+  const saved = process.env.NS_LABS_ID_CARD;
+  try {
+    delete process.env.NS_LABS_ID_CARD;
+    assert.equal(validateDocument(input).seller.idCard, '');
+    process.env.NS_LABS_ID_CARD = '1234567890123';
+    assert.equal(validateDocument(input).seller.idCard, '1234567890123');
+    assert.equal(validateDocument({ ...input, seller: { idCard: '9-8765-43210-98-7' } }).seller.idCard, '9-8765-43210-98-7');
+    assert.throws(() => validateDocument({ ...input, seller: { idCard: 'abc' } }), /ID card/);
+  } finally { if (saved === undefined) delete process.env.NS_LABS_ID_CARD; else process.env.NS_LABS_ID_CARD = saved; }
 });
 
 test('receipts carry the not-a-tax-invoice note', async () => {
