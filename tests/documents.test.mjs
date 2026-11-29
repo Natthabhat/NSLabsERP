@@ -16,3 +16,19 @@ test('receipts carry the not-a-tax-invoice note', async () => {
   const { RECEIPT_NOT_TAX_INVOICE } = await import('../lib/document-pdf.mjs');
   assert.equal(RECEIPT_NOT_TAX_INVOICE, 'หมายเหตุ: ใบเสร็จฉบับนี้เป็นใบรับเงินสำหรับการซื้อขายทั่วไป ไม่ใช่ใบกำกับภาษีตามกฎหมาย VAT และไม่สามารถนำไปใช้หักภาษีได้');
 });
+
+test('Thai text wraps between words, keeping listed phrases whole', async () => {
+  const { thaiWords, wrapWords } = await import('../lib/document-pdf.mjs');
+  assert.deepEqual(thaiWords('ส่งข้อมูลให้แก่กรมสรรพากรด้วยวิธีทางอิเล็กทรอนิกส์').filter(w => ['กรมสรรพากร', 'อิเล็กทรอนิกส์'].includes(w)), ['กรมสรรพากร', 'อิเล็กทรอนิกส์']);
+  assert.ok(thaiWords('เป็นใบรับเงินสำหรับการซื้อขาย').includes('สำหรับ'));
+  // Fake measurement: one unit per character.
+  const doc = { widthOfString: t => [...t].length };
+  const lines = wrapWords(doc, 'ใบเสร็จฉบับนี้เป็นใบรับเงินสำหรับการซื้อขายทั่วไป', 20).split('\n');
+  assert.ok(lines.length > 1);
+  assert.equal(lines.join(''), 'ใบเสร็จฉบับนี้เป็นใบรับเงินสำหรับการซื้อขายทั่วไป');
+  assert.ok(lines.every(l => !/^(รับ|หรับ)/.test(l)), 'no line starts in the middle of สำหรับ');
+  assert.ok(lines.every(l => [...l].length <= 20));
+  // A word wider than the line is split, and every piece still fits.
+  assert.ok(wrapWords(doc, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10).split('\n').every(l => l.length <= 10));
+  assert.equal(wrapWords(doc, 'line one\nline two', 50), 'line one\nline two');
+});
