@@ -6,3 +6,8 @@ test('document validation rejects invalid dates, missing customers, invalid mone
 test('Thai amounts cover baht, satang and deposits correctly',()=>{assert.equal(thaiBaht(973000),'เก้าพันเจ็ดร้อยสามสิบบาทถ้วน');assert.equal(thaiBaht(100000),'หนึ่งพันบาทถ้วน');assert.equal(thaiBaht(0),'ศูนย์บาทถ้วน');assert.equal(thaiBaht(2125),'ยี่สิบเอ็ดบาทยี่สิบห้าสตางค์');});
 
 test('documents always use the approved NS Labs signatory',()=>{assert.equal(validateDocument({...input,seller:{issuer:'Different name'}}).seller.issuer,'นายณัฏฐภัทร นิลสุวรรณ');});
+
+test('receipts carry the electronic filing notice text', async () => {
+  const { RECEIPT_E_FILING } = await import('../lib/document-pdf.mjs');
+  assert.equal(RECEIPT_E_FILING, 'เอกสารนี้ได้จัดทำและส่งข้อมูลให้แก่กรมสรรพากรด้วยวิธีทางอิเล็กทรอนิกส์');
+});
