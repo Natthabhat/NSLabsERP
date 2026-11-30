@@ -19,6 +19,11 @@ test('the ID card number comes from the server setting when the form leaves it b
   } finally { if (saved === undefined) delete process.env.NS_LABS_ID_CARD; else process.env.NS_LABS_ID_CARD = saved; }
 });
 
+test('receipts carry the electronic filing notice text', async () => {
+  const { RECEIPT_E_FILING } = await import('../lib/document-pdf.mjs');
+  assert.equal(RECEIPT_E_FILING, 'เอกสารนี้ได้จัดทำและส่งข้อมูลให้แก่กรมสรรพากรด้วยวิธีทางอิเล็กทรอนิกส์');
+});
+
 test('receipts carry the not-a-tax-invoice note', async () => {
   const { RECEIPT_NOT_TAX_INVOICE } = await import('../lib/document-pdf.mjs');
   assert.equal(RECEIPT_NOT_TAX_INVOICE, 'หมายเหตุ: ใบเสร็จฉบับนี้เป็นใบรับเงินสำหรับการซื้อขายทั่วไป ไม่ใช่ใบกำกับภาษีตามกฎหมาย VAT และไม่สามารถนำไปใช้หักภาษีได้');
