@@ -44,3 +44,13 @@ test('Thai text wraps between words, keeping listed phrases whole', async () => 
   assert.ok(wrapWords(doc, 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', 10).split('\n').every(l => l.length <= 10));
   assert.equal(wrapWords(doc, 'line one\nline two', 50), 'line one\nline two');
 });
+
+test('the signature is drawn unless the document is set to go without it', async () => {
+  const { generateDocumentPdf } = await import('../lib/document-pdf.mjs');
+  assert.equal(validateDocument(input).signature, true);
+  assert.equal(validateDocument({ ...input, signature: false }).signature, false);
+  for (const type of ['quotation', 'receipt']) {
+    const signed = await generateDocumentPdf({ ...input, type }), blank = await generateDocumentPdf({ ...input, type, signature: false });
+    assert.ok(blank.length < signed.length, type);
+  }
+});
