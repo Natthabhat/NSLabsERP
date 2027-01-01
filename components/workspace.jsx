@@ -37,6 +37,7 @@ import {
   Clock3,
   CheckSquare,
   Save,
+  Trash2,
 } from "lucide-react";
 import { modules, SOURCE_URL, PAGE_SIZE } from "../lib/config.mjs";
 import { initialDemo, demoRecords, demoCell } from "../lib/demo.mjs";
@@ -107,6 +108,7 @@ export default function Workspace({ initialView = '' }) {
     [sortDirection, setSortDirection] = useState("desc"),
     [columnFilters, setColumnFilters] = useState({}),
     [manage, setManage] = useState(null),
+    [deleting, setDeleting] = useState(null),
     [dashboard, setDashboard] = useState(false),
     [selectionsView,setSelectionsView] = useState(false),
     [newPage,setNewPage] = useState(false);
@@ -338,6 +340,7 @@ export default function Workspace({ initialView = '' }) {
   return (
     <div className={`app ${sidebarCollapsed ? "sidebar-collapsed" : ""}`}>
       {newPage&&<NewPageForm onClose={()=>setNewPage(false)} onCreate={async request=>{const created=await api('/api/pages',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(request)});const next=await api('/api/status');setStatus(next);const tab=next.customPages.find(p=>p.id===created.id);if(tab)choose(tab);setNewPage(false);notify('Page created');}}/>}
+      {deleting && <DeleteEntry record={deleting} fields={data?.fields||[]} onClose={()=>setDeleting(null)} onDelete={async operationId=>{await api('/api/records',{method:'DELETE',headers:{'Content-Type':'application/json'},body:JSON.stringify({tab:selected.id,row:deleting.row,token:deleting.token,operationId})});setDeleting(null);setRefresh(r=>r+1);notify('Entry deleted');}} />}
       {manage && <RecordManager tab={selected.id} exchangeRate={exchangeRate} kind={manage} fields={data?.fields||[]} onClose={()=>setManage(null)} onSubmit={async values=>{await api('/api/manage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({...values,tab:selected.id,action:manage})});setManage(null);setPage(0);setQuery('');setSearch('');setColumnFilters({});setSortColumn(null);setSortDirection('desc');setRefresh(r=>r+1);notify(manage==='entry'?'New entry saved':'New column added');}} />}
       <aside className={mobileNav ? "sidebar mobile-open" : "sidebar"}>
         <a className="brand" href="/" aria-label="NS Labs ERP home">
@@ -666,6 +669,7 @@ export default function Workspace({ initialView = '' }) {
                         </th>
                       ))}
                       {data?.linksAvailable && <th>Platform order</th>}
+                      {records.some(record=>record.token) && <th>Delete</th>}
                     </tr>
                   </thead>
                   <tbody>
@@ -703,6 +707,7 @@ export default function Workspace({ initialView = '' }) {
                             </td>
                           ))}
                           {data?.linksAvailable && <td><StLogLink link={record.link}/></td>}
+                          {record.token && <td><button className="icon-button" aria-label={`Delete entry ${record.values.slice(0,3).join(', ')}`} title="Delete entry" disabled={loading || saving || !!error} onClick={()=>{closeEditor();setDeleting(record);}}><Trash2 size={16}/></button></td>}
                         </tr>
                       ))
                     ) : (
@@ -974,6 +979,17 @@ function RecordManager({kind,fields,onClose,onSubmit,exchangeRate,tab}) {
       </label>)}
       {error&&<p role="alert" className="editor-error">{error}</p>}<div className="manage-actions"><button className="button" type="button" disabled={busy} onClick={onClose}>Cancel</button><button className="button primary" disabled={busy||loadingDefault}>{busy?'Saving...':kind==='column'?'Add column':'Save entry'}</button></div>
     </form></section></div>;
+}
+
+function DeleteEntry({record,fields,onClose,onDelete}) {
+  const [busy,setBusy]=useState(false),[error,setError]=useState('');
+  const operation=useRef(crypto.randomUUID());
+  async function remove() {if(busy)return;setBusy(true);setError('');try{await onDelete(operation.current);}catch(e){setError(e.message);setBusy(false);}}
+  return <div className="setup-overlay" onKeyDown={e=>{if(e.key==='Escape'&&!busy)onClose();}}><section className="setup-card record-manager" role="dialog" aria-modal="true" aria-label="Delete entry"><div className="manage-heading"><h2>Delete this entry?</h2><button className="icon-button" aria-label="Close" disabled={busy} onClick={onClose}><X size={20}/></button></div>
+    <dl className="delete-entry">{fields.map((f,i)=>record.values[i]!==''&&record.values[i]!=null&&<div key={f.key}><dt>{f.label}</dt><dd>{isMoneyField(f)?money(record.values[i]):f.optionLabels?.[record.values[i]]||record.values[i]}</dd></div>)}{record.link&&<div><dt>Platform order</dt><dd>{record.link.orderId}</dd></div>}</dl>
+    <p>It will be removed from the ST Log and sales totals.{record.link?' The platform order itself is kept, and the daily refresh will not add this entry again.':''}</p>
+    {error&&<p role="alert" className="editor-error">{error}</p>}<div className="manage-actions"><button className="button" autoFocus disabled={busy} onClick={onClose}>Cancel</button><button className="button danger" disabled={busy} onClick={remove}>{busy?'Deleting...':'Delete entry'}</button></div>
+  </section></div>;
 }
 
 function isMoneyField(field){return field?.type==='number'&&['price','shipping','total','amount','amount_thb'].includes(field.key);}
