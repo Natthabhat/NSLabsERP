@@ -49,3 +49,8 @@ test('an order whose currency does not match its shop region is rejected', () =>
   data.orders[0] = { ...data.orders[0], region: 'my' };
   assert.throws(() => validateShopeeSnapshot(data), /region or currency/);
 });
+
+test('cancelled order numbers are passed on, without active orders or malformed values', () => {
+  assert.deepEqual(validateShopeeSnapshot(report()).cancelledOrderIds, []);
+  assert.deepEqual(validateShopeeSnapshot({ ...report(), cancelledOrderIds: ['GONE', 'TEST-001', 5, '', 'x'.repeat(101)] }).cancelledOrderIds, ['GONE']);
+});

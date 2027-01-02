@@ -37,9 +37,15 @@ test('PostgreSQL stock deductions are idempotent, handle corrections and shortag
   order.items[0].quantity=20;await put(order);assert.equal((await syncShopeeInventory(pool)).pending,1);assert.equal(await stock(),8);
   await client.query("UPDATE pg_temp.product_variants SET quantity=30 WHERE sku='PB'");await syncShopeeInventory(pool);assert.equal(await stock(),12);
   await syncShopeeInventory(pool);assert.equal(await stock(),12);
-  await put({...order,orderId:'BADSKU',items:[{lineKey:'B',sku:'PUNKNOWN',quantity:1}]});assert.equal((await syncShopeeInventory(pool)).pending,1);assert.equal(await stock(),12);
+  await put({...order,orderId:'BADSKU',status:'To ship',items:[{lineKey:'B',sku:'PUNKNOWN',quantity:1}]});assert.equal((await syncShopeeInventory(pool)).pending,1);assert.equal(await stock(),12);
+  const cancel=id=>client.query('UPDATE pg_temp.shopee_orders SET cancelled_at=now() WHERE order_id=$1',[id]);
+  await put({...order,orderId:'CANCEL',status:'To ship',items:[{lineKey:'C',sku:'PB',quantity:2}]});await syncShopeeInventory(pool);assert.equal(await stock(),10);
+  await cancel('CANCEL');await syncShopeeInventory(pool);assert.equal(await stock(),12);await syncShopeeInventory(pool);assert.equal(await stock(),12);
+  await put({...order,orderId:'SHIPPED',status:'Shipped',items:[{lineKey:'S',sku:'PB',quantity:2}]});await syncShopeeInventory(pool);await cancel('SHIPPED');await syncShopeeInventory(pool);assert.equal(await stock(),10);
+  await client.query("UPDATE pg_temp.product_variants SET quantity=12 WHERE sku='PB'");
+  await cancel('BADSKU');assert.equal((await syncShopeeInventory(pool)).pending,0);assert.equal(await stock(),12);
   const version=(await client.query('SELECT version FROM pg_temp.products')).rows[0].version;assert(version>1);
-  order.items[0].quantity=21;await put(order);
+  order.items[0].quantity=21;order.status='To ship';await put(order);
   const failPool={async connect(){return {query(sql,args){if(sql.includes('INSERT INTO erp_web.shopee_stock_movements'))throw Error('Test failure');return client.query(sql.replaceAll('erp_web.','pg_temp.'),args);},release(){}};}};
   await assert.rejects(syncShopeeInventory(failPool),/Test failure/);assert.equal(await stock(),12);
  }finally{await client.end();}
