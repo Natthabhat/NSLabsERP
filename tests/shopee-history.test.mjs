@@ -38,3 +38,9 @@ test('a sync that takes the import lock imports, then releases the lock and conn
  assert(db.calls.some(sql=>sql.includes('FROM erp_web.shopee_imports')));
  assert(db.calls.findIndex(sql=>sql.includes('pg_advisory_unlock'))>db.calls.findIndex(sql=>sql.includes('shopee_inventory_settings')));
 });
+test('cancelled orders are marked once, only by a newer report, and an active order is unmarked',async()=>{
+ const db=pool();await archiveShopeeSnapshot({...snapshot,cancelledOrderIds:['GONE']},db);
+ const mark=db.calls.find(c=>c.sql.startsWith('UPDATE erp_web.shopee_orders SET cancelled_at'));
+ assert.deepEqual(mark.args,[['GONE'],snapshot.collectedAt]);assert.match(mark.sql,/cancelled_at IS NULL AND last_seen<\$2/);
+ assert.match(db.calls.find(c=>c.sql.includes('INSERT INTO erp_web.shopee_orders')).sql,/cancelled_at=NULL/);
+});
